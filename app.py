@@ -299,6 +299,24 @@ def appeal():
     }), 200
 
 
+@app.get("/content/<content_id>")
+def get_content(content_id):
+    entries = audit.entries_for(content_id)
+    if not entries:
+        return jsonify({"error": "not_found",
+                        "message": f"No submission with that id {content_id}."}), 404
+    decision = next((e for e in entries if e.get("event") != "appeal"), None)
+    if decision is None:
+        return jsonify({"error": "not_found",
+                        "message": f"No submission with that id {content_id}."}), 404
+    return jsonify({
+        "content_id": content_id,
+        "status": entries[-1].get("status"),   # latest entry
+        "guess": decision.get("guess"),
+        "label": decision.get("label"),
+    })
+
+
 # ── Already works ─────────────────────────────────────────────────────────────
 
 @app.get("/log")

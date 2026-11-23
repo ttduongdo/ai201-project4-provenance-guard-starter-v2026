@@ -39,13 +39,13 @@
 <!-- The path a submission takes, from arriving to the label a reader sees.
      Six or seven steps — this is the trace you wrote in Milestone 1. -->
 
-1. **Arrives at `POST /submit`:** Assigns the text a submission ID and timestamp.
+1. **Arrives at `POST /submit`:** Assigns the text a `content_id` and a timestamp.
 2. **Validation:** Rejects empty/too short submission and missing `creator_id`, no score produced (status 400).
 3. **`detector.py`:** A local model measures how predictable the text is and produces an AI-likeness score.
-4. **`stylometry.py`:** Measures text style (line-length variation, repeated openings, stock-word rate) and adds a second score.
-5. **Combining, `scoring.py`:** Merges the two scores into one 0–1 score using the weights in `config.py`.
+4. **`stylometry.py`:** Measures the shape of the text (line or sentence length spread, vocabulary variety, punctuation variety) and adds a second score.
+5. **Combining, `scoring.py`:** Merges the 2 scores into one 0–1 score using the weights in `config.py`; when the signals disagree and the score leans AI, it is pulled back toward 0.5.
 6. **Label, `scoring.py`:** Compares the score to the human and AI thresholds in `config.py` and returns a guess ("human", "unsure" or "ai") + the plain-English sentence the reader sees.
-7. **Log and respond:** Saves both signals + score + guess + label to the `content_id` and returns as `/submit` response.
+7. **Log and respond:** Saves both signals + combined score + confidence + guess + label under the `content_id`, and returns them in the `/submit` response.
 
 **`POST /appeal`:** If a writer disagrees with the result, they send a POST request with the `content_id` and their reasoning. The service finds the saved record, marks it as `under_review`, and returns its status. 
 
@@ -55,8 +55,8 @@
 
 **POST /submit**
 - In: `text` (string, required), `creator_id` (string, required)
-- Out: `content_id`, `guess` ("human" | "unsure" | "ai"), `confidence` (0–1), `label` (the sentence a reader sees), `model_score`, `style_score`
-- Errors: 400 if `text` is empty or too short; 503 if the detector can't load
+- Out: `content_id`, `guess` ("human" | "unsure" | "ai"), `confidence` (0–1), `label` (the sentence a reader sees), `model_score`, `style_score`, `combined_score`
+- Errors: 400 if `text` is empty/too short or `creator_id` is missing; 503 if the detector can't load
 
 **POST /appeal**
 - In: `content_id`, `reasoning`
@@ -65,7 +65,7 @@
 
 **GET /content/<id>** (stretch)
 - Out: `content_id`, `status` ("decided" or "under_review"), `guess`, `label`
-- Errors: 404 if `content_id` doesn't exist
+- Errors: 404 if `content_id` doesn't exist or no logged decision
 
 **GET /log?limit=N**
 - Out: the last N saved entries
@@ -220,19 +220,19 @@ $ curl "http://127.0.0.1:5000/log?limit=3"
 
 ```bash
 $ curl -X POST http://127.0.0.1:5000/submit \
--H "Content-Type: application/json" \
--d '{"text": "O mistress mine, where are you roaming?\nO stay and hear! your true-love\u0027s coming\nThat can sing both high and low;\nTrip no further, pretty sweeting,\nJourney\u0027s end in lovers\u0027 meeting--\nEvery wise man\u0027s son doth know.\n\nWhat is love? \u0027tis not hereafter;\nPresent mirth hath present laughter;\nWhat\u0027s to come is still unsure:\nIn delay there lies no plenty,--\nThen come kiss me, Sweet and twenty,\nYouth\u0027s a stuff will not endure.", "creator_id": "shakespeare"}'
+-H "Content-Type: application/json" \ 
+-d '{"text": "The morning light spills golden on the sea,\nIts whispers dance across the shimmering tide.\nEach wave a tender echo, soft and free,\nA tapestry of dreams that will not hide.\nThe gentle breeze carries memories home,\nThrough fields where silent hopes begin to bloom.\nThough shadows fall, we never walk alone,\nFor love will light the way through every gloom.\nAnd so we rise, as dawn begins anew,\nWith hearts as vast as skies of endless blue.", "creator_id": "clean_ai"}'
 ```
 
 ```json
 {
-  "combined_score": 0.1991,
-  "confidence": 0.6,
-  "content_id": "84aa9c86-a287-4a3c-92a6-cd4c9abf2f9a",
-  "guess": "human",
-  "label": "We think this was probably written by a person.",
-  "model_score": 0.1493,
-  "style_score": 0.2489
+  "combined_score": 0.4642,
+  "confidence": 0.07,
+  "content_id": "34db8773-3ea5-4d26-b52c-47c06c28f325",
+  "guess": "unsure",
+  "label": "We can't tell whether this was written by a person or with AI help. If you wrote it yourself, you can ask for a review.",
+  "model_score": 0.3828,
+  "style_score": 0.5457
 }
 ```
 
@@ -255,13 +255,25 @@ $ curl -X POST http://127.0.0.1:5000/appeal \
 **What the log shows afterwards**
 
 ```bash
-$ curl "http://127.0.0.1:5000/log?limit=3"
+$ curl "http://127.0.0.1:5000/log?limit=4"
 ```
 
 ```json
 {
-  "count": 3,
+  "count": 4,
   "entries": [
+    {
+      "combined_score": 0.1991,
+      "confidence": 0.6,
+      "content_id": "84aa9c86-a287-4a3c-92a6-cd4c9abf2f9a",
+      "creator_id": "shakespeare",
+      "guess": "human",
+      "label": "We think this was probably written by a person.",
+      "model_score": 0.1493,
+      "status": "decided",
+      "style_score": 0.2489,
+      "timestamp": "2026-11-16T00:06:52+00:00"
+    },
     {
       "combined_score": 0.4642,
       "confidence": 0.07,
@@ -290,7 +302,7 @@ $ curl "http://127.0.0.1:5000/log?limit=3"
       "content_id": "34db8773-3ea5-4d26-b52c-47c06c28f325",
       "creator_id": "clean_ai",
       "event": "appeal",
-      "reasoning": "I wrote this myself.",
+      "reasoning": "Test appeal: check if status changes to under_review and the log records it.",
       "status": "under_review",
       "timestamp": "2026-11-16T00:17:18+00:00"
     }
@@ -298,21 +310,43 @@ $ curl "http://127.0.0.1:5000/log?limit=3"
 }
 ```
 
+**GET /content/<id>**
+```bash
+$ curl -s http://127.0.0.1:5000/content/34db8773-3ea5-4d26-b52c-47c06c28f325
+```
+```json
+{
+  "content_id": "34db8773-3ea5-4d26-b52c-47c06c28f325",
+  "guess": "unsure",
+  "label": "We can't tell whether this was written by a person or with AI help. If you wrote it yourself, you can ask for a review.",
+  "status": "under_review"
+}
+```
+
+```bash
+$ curl -s http://127.0.0.1:5000/content/34db8773-3ea5-4d26-b52c
+```
+```json
+{
+  "error": "not_found",
+  "message": "No submission with that id 34db8773-3ea5-4d26-b52c."
+}
+```
 ---
 
 ## How I Used AI
 
-**Moment 1**
+**Moment 1: sentence_length_spread helper function `units()`**
 
-- *What I asked for:*
-- *What came back:*
-- *What I changed:*
+- *What I asked for:* Since poem lines don't normally end with a punctuation I needed a way to break both poems and proses into units that makes sense (on top of default `sentences()`).
+- *What came back:* A `units` function that splits on line breaks `\n` when the text has 3 or more lines, and on sentences otherwise.
+- *What I changed:* Added `/ ` to the line breaks regex and tested it in the terminal on four poems (Kerouac, Shakespeare, and two AI-style poems) and on plain prose.
 
-**Moment 2**
+**Moment 2: sample AI-written poems for testing**
 
-- *What I asked for:*
-- *What came back:*
-- *What I changed:*
+- *What I asked for:* An AI-written poem written so I'd have a known-AI input to test `/submit` against, along with human poems (Kerouac and a Shakespeare song) as the known-human side.
+- *What came back:* A clean AI poem ("The morning light spills golden on the sea...") and a lightly edited version of it. The clean one scored 0.464 ("unsure") and the edited one scored 0.254 ("human"), so it slipped past the detector.
+- *What I changed:* None. Both never reached the AI label and the edited version evaded it, so I listed both in the README as known weak spots.
 
 <!-- ═══════════════════════ UNIT 8 — THE TEST ═══════════════════════ -->
 
