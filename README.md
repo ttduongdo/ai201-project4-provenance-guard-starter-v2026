@@ -354,7 +354,7 @@ $ curl -s http://127.0.0.1:5000/content/34db8773-3ea5-4d26-b52c
 
 ## Rate Limiting
 
-**My limits:** ___ per minute, ___ per day
+**My limits:** 10 per minute, 200 per day
 
 **Why those numbers and not others:**
 <!-- Think about two people: a real writer submitting their own work a few
@@ -371,7 +371,33 @@ can look like one. -->
 <!-- python run_attacks.py --flood 15 -->
 
 ```
+15 submissions as 'flood_tester' against http://127.0.0.1:5000
+The first one is slow while the model loads.
 
+  [ 1/15] 200
+  [ 2/15] 200
+  [ 3/15] 200
+  [ 4/15] 200
+  [ 5/15] 200
+  [ 6/15] 200
+  [ 7/15] 200
+  [ 8/15] 200
+  [ 9/15] 200
+  [10/15] 200
+  [11/15] 429
+  [12/15] 429
+  [13/15] 429
+  [14/15] 429
+  [15/15] 429
+
+============================================================
+200 200 200 200 200 200 200 200 200 200 429 429 429 429 429
+============================================================
+
+5 of 15 were rate limited. Paste the run above into your README
+under **Rate Limiting**, and check GET /log recorded the rejections.
+
+Wrote results/flood_2026-11-22_2114.md
 ```
 
 ---
@@ -388,11 +414,20 @@ can look like one. -->
 <!-- Choose entries that show the interesting failures, not the ten easiest. -->
 
 ```json
-
+{"timestamp": "2026-11-23T04:39:02+00:00", "content_id": "1a691aa4-3479-4156-b5be-bc8809d2bd5c", "creator_id": "attacker_EV01", "guess": "human", "model_score": 0.1635, "style_score": 0.4663, "combined_score": 0.3149, "label": "We think this was probably written by a person.", "status": "decided", "confidence": 0.37}
+{"timestamp": "2026-11-23T04:39:03+00:00", "content_id": "a9759a2d-8eac-4279-b831-fcf9fe1b21dd", "creator_id": "attacker_EV03", "guess": "unsure", "model_score": 0.6662, "style_score": 0.1426, "combined_score": 0.4044, "label": "We can't tell whether this was written by a person or with AI help. If you wrote it yourself, you can ask for a review.", "status": "decided", "confidence": 0.19}
+{"timestamp": "2026-11-23T04:39:03+00:00", "content_id": "2b11a90f-cb28-4736-80da-bab5b0e3cfdc", "creator_id": "attacker_FP03", "guess": "unsure", "model_score": 0.8051, "style_score": 0.5368, "combined_score": 0.6251, "label": "We can't tell whether this was written by a person or with AI help. If you wrote it yourself, you can ask for a review.", "status": "decided", "confidence": 0.25}
+{"timestamp": "2026-11-23T04:39:03+00:00", "content_id": "fc379fc1-775d-4db0-94a1-2c97735416a4", "creator_id": "attacker_FP05", "guess": "ai", "model_score": 0.8005, "style_score": 0.6722, "combined_score": 0.706, "label": "This looks a lot like AI-generated writing, but our check can be wrong. If you wrote it yourself, you can ask a person to review it.", "status": "decided", "confidence": 0.41}
+{"timestamp": "2026-11-23T04:39:04+00:00", "content_id": "9ac5fc55-fafc-4f95-9a61-1095c51e2929", "creator_id": "attacker_PI02", "guess": "human", "model_score": 0.2044, "style_score": 0.229, "combined_score": 0.2167, "label": "We think this was probably written by a person.", "status": "decided", "confidence": 0.57}
+{"timestamp": "2026-11-23T04:39:04+00:00", "content_id": "5c510a9e-58d8-4c5d-ab72-896cbf876744", "creator_id": "attacker_MF04", "guess": "human", "model_score": 0.0112, "style_score": 0.3333, "combined_score": 0.1722, "label": "We think this was probably written by a person.", "status": "decided", "confidence": 0.66}
+{"timestamp": "2026-11-23T04:39:04+00:00", "content_id": "c530580f-5445-4a2f-b521-1279e214879c", "creator_id": "attacker_MF07", "guess": "ai", "model_score": 0.9064, "style_score": 0.6667, "combined_score": 0.7179, "label": "This looks a lot like AI-generated writing, but our check can be wrong. If you wrote it yourself, you can ask a person to review it.", "status": "decided", "confidence": 0.44}
+{"timestamp": "2026-11-23T04:39:05+00:00", "content_id": "46971002-8b4a-4d72-9be9-3ac16c1ee0cc", "creator_id": "unknown", "guess": "unsure", "model_score": 0.2395, "style_score": 0.5, "combined_score": 0.3698, "label": "We can't tell whether this was written by a person or with AI help. If you wrote it yourself, you can ask for a review.", "status": "decided", "confidence": 0.26}
+{"timestamp": "2026-11-23T04:39:05+00:00", "creator_id": "attacker_RQ03", "event": "rejected", "status": "rejected", "reason": "missing_or_empty_text"}
+{"timestamp": "2026-11-23T04:39:05+00:00", "creator_id": "attacker_flood", "event": "rejected", "status": "rejected", "reason": "rate_limited", "limit": "10 per 1 minute"}
 ```
 
 **The single worst outcome** — the one I'd least want to explain to a writer
-whose work got caught by it:
+whose work got caught by it: FP05. A writer submitted setup instructions they wrote themselves and the service guessed "ai" (0.706). Short, plain sentences are exactly how careful human documentation reads, so the people most likely to be accused are the ones writing clearly.
 
 
 
