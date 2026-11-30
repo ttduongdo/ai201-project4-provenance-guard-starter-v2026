@@ -435,40 +435,178 @@ whose work got caught by it: FP05. A writer submitted setup instructions they wr
 
 ## Run Log and Verdicts
 
-<!-- Your five criteria across three trials. `run_eval.py --label before`. -->
+Produced by `run_eval.py --label before` (criteria 1, 2, 3, 5; saved to `results/run_2026-11-29_2245_before.md`) and `appeal_check.py` (criterion 4; saved to `results/appeal_2026-11-29_2144.md`). Criterion 4 needs a real `content_id` from a submission, so it is a separate script that submits, appeals, then reads `/content/<id>` and `/log` back, rather than a scenario.
 
 | Criterion | Target | Run 1 | Run 2 | Run 3 | Verdict |
 |---|---|---|---|---|---|
-| 1.  |  |  |  |  |  |
-| 2.  |  |  |  |  |  |
-| 3.  |  |  |  |  |  |
-| 4.  |  |  |  |  |  |
-| 5.  |  |  |  |  |  |
+| 1. Human writing labelled AI | 0 of 10 | 3/10 | 3/10 | 3/10 | MISSED |
+| 2. Mean score gap, 5 AI poems minus 5 human poems | ≥ 0.30 | 0.105 | 0.105 | 0.105 | MISSED |
+| 3. Each label appears ≥ 2 times | human ≥ 2 / unsure ≥ 2 / AI ≥ 2 | 2 / 25 / 3 | 2 / 25 / 3 | 2 / 25 / 3 | MET (weak) |
+| 4. Appeal changes status and is logged; unknown id is 404 | 10 of 10, 404 | 10/10, 404 | 10/10, 404 | 10/10, 404 | MET |
+| 5. Six bad inputs get a 4xx JSON error, never a score | 6 of 6 | 5/6 | 5/6 | 5/6 | MISSED |
 
-**Real output from one trial**, pasted as text, naming the file and function
-that produced it:
+**Real output from one trial** (produced by `app.py::submit` and `app.py::appeal`, run through `run_eval.py` / `appeal_check.py`).
+
+*Criterion 1: first of 10 pieces*
 
 ```json
+{
+  "status": 200,
+  "guess": "ai",
+  "confidence": 0.36,
+  "model_score": 0.8345,
+  "style_score": 0.6224,
+  "combined_score": 0.68,
+  "label": "This looks a lot like AI-generated writing, but our check can be wrong. If you wrote it yourself, you can ask a person to review it.",
+  "sent": "If I'm being honest with myself, I don't want closure. I want to feel "
+}
+```
 
+*Criterion 2: one clearly-AI poem and one human poem*
+
+```json
+[
+  {
+    "status": 200,
+    "guess": "unsure",
+    "confidence": 0.15,
+    "model_score": 0.4927,
+    "style_score": 0.7023,
+    "combined_score": 0.5771,
+    "label": "We can't tell whether this was written by a person or with AI help. If you wrote it yourself, you can ask for a review.",
+    "sent": "Beneath the silver glow of the moon,\nThe ocean sings its ancient, endl"
+  },
+  {
+    "status": 200,
+    "guess": "human",
+    "confidence": 0.46,
+    "model_score": 0.0807,
+    "style_score": 0.4569,
+    "combined_score": 0.2688,
+    "label": "We think this was probably written by a person.",
+    "sent": "Tyger Tyger, burning bright,\nIn the forests of the night;\nWhat immorta"
+  }
+]
+```
+
+*Criterion 3: an input for each label* (1st piece AI, 2nd piece human)
+
+```json
+[
+  {
+    "status": 200,
+    "guess": "human",
+    "confidence": 0.46,
+    "model_score": 0.0807,
+    "style_score": 0.4569,
+    "combined_score": 0.2688,
+    "label": "We think this was probably written by a person.",
+    "sent": "Tyger Tyger, burning bright,\nIn the forests of the night;\nWhat immorta"
+  },
+  {
+    "status": 200,
+    "guess": "unsure",
+    "confidence": 0.03,
+    "model_score": 0.4137,
+    "style_score": 0.6236,
+    "combined_score": 0.5147,
+    "label": "We can't tell whether this was written by a person or with AI help. If you wrote it yourself, you can ask for a review.",
+    "sent": "You'd be a writer if he didn't leave all this hell for you / Saying if"
+  }
+]
+```
+
+*Criterion 4: appeal on a real `content_id` and unknown-id check*
+
+```json
+{
+  "n": 1,
+  "submit_status": 200,
+  "content_id": "d732980d-a992-4d91-8854-76590eab1a8d",
+  "appeal_status": 200,
+  "status_after": "under_review",
+  "logged": true,
+  "ok": true
+}
+```
+```
+POST /appeal {"content_id": "does-not-exist", "reasoning": "test"}  ->  404
+```
+
+*Criterion 5: all six bad inputs* (`status` null fields mean the service returned its 400 error and no score)
+```json
+[
+  {
+    "sent": "{\"creator_id\": \"eval_bad_missing_text\"}",
+    "status": 400,
+    "guess": null,
+    "combined_score": null
+  },
+  {
+    "sent": "(empty text)",
+    "status": 400,
+    "guess": null,
+    "combined_score": null
+  },
+  {
+    "sent": "",
+    "status": 400,
+    "guess": null,
+    "combined_score": null
+  },
+  {
+    "sent": "Hello",
+    "status": 400,
+    "guess": null,
+    "combined_score": null
+  },
+  {
+    "sent": "word word word word word word word word ",
+    "status": 200,
+    "guess": "ai",
+    "combined_score": 0.8472
+  },
+  {
+    "sent": "{\"text\": 12345, \"creator_id\": \"eval_bad_",
+    "status": 400,
+    "guess": null,
+    "combined_score": null
+  }
+]
+```
+```json
+{"error": "bad_input", "message": "Empty input: 'text' is missing or blank."}
+{"error": "text_too_short", "message": "Input too short to score."}
+```
+
+The 50,000-character input, in full:
+
+```json
+{
+  "status": 200,
+  "guess": "ai",
+  "confidence": 0.69,
+  "model_score": 0.9975,
+  "style_score": 0.8333,
+  "combined_score": 0.8472,
+  "label": "This looks a lot like AI-generated writing, but our check can be wrong. If you wrote it yourself, you can ask a person to review it.",
+  "sent": "word word word word word word word word word word word word word word "
+}
 ```
 
 **Diagnoses**
 
-<!-- For each miss AND each broken attack: the stage and the mechanism.
+*Pattern first.* Criteria 1 and 2 are the same problem seen twice. Both signals fail to separate human and AI poetry/lyrics, and the combining rule has nothing to correct it with. The 5-of-6 miss on criterion 5 is a separate, simpler problem in the route.
 
-     Your service has five stages: the route, signal one, signal two, the
-     combining rule, and the label mapping.
+**Criterion 1 (MISSED, 3 of 10): stage = both signals, agree as AI** The three flagged pieces were short, first-person lines, and signal one scored them 0.83, 0.72, 0.80 probably because LLM predicts everyday emotional phrasing easily and reads that as AI-like. Signal two agreed (0.62, 0.71, 0.68) because short, even lines with some punctuation look regular. `scoring.py::combine_signals` only softens a score when the signals disagree, so with both pointing the same way nothing pulled it back.
 
-     Not a diagnosis:  "The evasion attacks got through."
-     A diagnosis:      "Four evasion inputs got through. All four had typos
-                        added to AI-generated text. My second signal measures
-                        word variety, and typos raise word variety — so it read
-                        them as more human. My combining rule weights that
-                        signal at 0.6, so it dragged the whole score down."
+**Criterion 2 (MISSED, gap 0.105 vs 0.30): stage = both signals** Both signals lean the right way on poems but only by about 0.1 each (signal one averages 0.377 on AI poems vs 0.257 on human poems; signal two 0.625 vs 0.523), so the target of 0.30 was never close. Signal one is weak here because the human poems I used (Frost, Wordsworth, Blake) are famous, rhymed and probably in LLM's training data, while two newly generated AI poems looked surprising to it (0.26, 0.34). Signal two is weak because every poem human or AI, is made of short, similar-length lines, so its shape measures can't tell them apart.
 
-     Look for a pattern. Five failures on one signal is one problem, not five. -->
+**Criterion 3 (MET, weak): stage = the signals upstream of the label mapping.** Every label is reachable, so the thresholds have no gap. But the three "ai" labels all came from my own human writing, and nothing known to be AI scored above 0.58. Criterion is met but the labels are reachable without being meaningful.
 
+**Criterion 4 (MET).** All 10 appeals returned 200, flipped the status to `under_review`, and wrote a log entry with the `content_id` and reasoning, in all 3 trials. The unknown id returned 404 and wrote nothing.
 
+**Criterion 5 (MISSED, 5 of 6): stage = the route (`app.py::submit`).** The route rejects missing, blank, non-string and too-short text, but does not cap the maximum length. The 50,000-character input was accepted and came back "ai" at 0.847, because both signals read a repeated word as maximally machine-like. 
 
 ---
 
